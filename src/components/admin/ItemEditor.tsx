@@ -69,9 +69,13 @@ export function ItemEditor({
   async function save() {
     setSaving(true);
     setError(null);
-    // Send empty strings as undefined so optional fields validate.
+    // `draft` starts as the full record when editing, but the API rejects
+    // read-only fields (id, sectionId, timestamps), so send only editable ones.
+    // Empty values are left out so optional fields validate.
     const body = Object.fromEntries(
-      Object.entries(draft).filter(([, v]) => v !== "" && v !== null),
+      (Object.keys(EMPTY) as (keyof ItemDraft)[])
+        .map((key) => [key, draft[key]] as const)
+        .filter(([, v]) => v !== "" && v !== null),
     );
     try {
       await api(
