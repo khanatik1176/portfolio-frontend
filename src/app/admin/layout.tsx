@@ -5,10 +5,11 @@ import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import {
   ChevronRight,
   ExternalLink,
+  FileText,
+  Images,
   Inbox,
   LayoutDashboard,
   LayoutList,
-  LogOut,
   Menu,
   Settings,
   X,
@@ -17,6 +18,7 @@ import {
 import { usePathname, useRouter } from "next/navigation";
 import {
   useEffect,
+  useMemo,
   useState,
   useSyncExternalStore,
   type ReactNode,
@@ -24,11 +26,13 @@ import {
 import { clsx } from "clsx";
 import { FeedbackProvider } from "@/components/admin/feedback";
 import { MotionProvider } from "@/components/fx/MotionProvider";
-import { MESSAGES_CHANGED } from "@/components/admin/meta";
+import { MESSAGES_CHANGED, SETTINGS_CHANGED } from "@/components/admin/meta";
+import { ProfileMenu } from "@/components/admin/ProfileMenu";
 import { IconButton } from "@/components/admin/ui";
+import { ThemeScope } from "@/components/fx/ThemeScope";
 import { LogoMark } from "@/components/fx/Logo";
 import { api, auth } from "@/lib/api";
-import type { ContactMessage, SiteSettings } from "@/lib/types";
+import type { ContactMessage, Json, SiteSettings } from "@/lib/types";
 
 interface NavItem {
   href: string;
@@ -46,6 +50,8 @@ const NAV: { group: string; items: NavItem[] }[] = [
     group: "Content",
     items: [
       { href: "/admin/sections", label: "Sections", icon: LayoutList },
+      { href: "/admin/cv", label: "CV builder", icon: FileText },
+      { href: "/admin/media", label: "Media library", icon: Images },
       { href: "/admin/settings", label: "Site settings", icon: Settings },
     ],
   },
@@ -62,18 +68,61 @@ const NAV: { group: string; items: NavItem[] }[] = [
   },
 ];
 
-const ALL_ITEMS = NAV.flatMap((g) => g.items);
+/** Every page the breadcrumb can name; the profile opens from the avatar menu. */
+const PAGES = [
+  ...NAV.flatMap((g) => g.items),
+  { href: "/admin/profile", label: "Profile" },
+];
 
 // Routes rendered without the admin shell. The preview runs inside an iframe.
 const BARE_ROUTES = ["/admin/login", "/admin/preview"];
 
 const subscribeNoop = () => () => {};
 
+// The last known palette, so the admin opens in the right colors while settings load.
+const THEME_KEY = "portfolio_admin_theme";
+
+/** Site settings for the admin shell, refreshed after each save, and the palette to paint it with. */
+function useAdminSettings() {
+  const [settings, setSettings] = useState<SiteSettings | null>(null);
+  const cached = useSyncExternalStore(
+    subscribeNoop,
+    () => localStorage.getItem(THEME_KEY),
+    () => null,
+  );
+
+  useEffect(() => {
+    const load = () =>
+      api<SiteSettings>("/settings").then(
+        (s) => {
+          setSettings(s);
+          localStorage.setItem(THEME_KEY, JSON.stringify(s.theme));
+        },
+        () => {},
+      );
+    void load();
+    window.addEventListener(SETTINGS_CHANGED, load);
+    return () => window.removeEventListener(SETTINGS_CHANGED, load);
+  }, []);
+
+  const theme = useMemo<Json>(() => {
+    if (settings) return settings.theme;
+    try {
+      return JSON.parse(cached ?? "{}") ?? {};
+    } catch {
+      return {};
+    }
+  }, [settings, cached]);
+
+  return { settings, theme };
+}
+
 export default function AdminLayout({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
   const bare = BARE_ROUTES.includes(pathname);
-  // null on the server; the token lives in localStorage.
+  const { settings, theme } = useAdminSettings();
+  // null on the server, because the token lives in localStorage.
   const loggedIn = useSyncExternalStore(
     subscribeNoop,
     () => Boolean(auth.getToken()),
@@ -84,35 +133,37 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
     if (!bare && loggedIn === false) router.replace("/admin/login");
   }, [bare, loggedIn, router]);
 
-  if (bare) return <>{children}</>;
+  if (bare) return <ThemeScope theme={theme}>{children}</ThemeScope>;
   // Render the shell while the token is still unknown (server pass) so Next.js
   // can validate the page for instant navigation; pages fetch only in effects.
   if (loggedIn === false) return null;
 
   return (
-    <MotionProvider>
-      <FeedbackProvider>
-        <AdminShell enabled={loggedIn === true}>{children}</AdminShell>
-      </FeedbackProvider>
-    </MotionProvider>
+    <ThemeScope theme={theme}>
+      <MotionProvider>
+        <FeedbackProvider>
+          <AdminShell enabled={loggedIn === true} owner={settings}>
+            {children}
+          </AdminShell>
+        </FeedbackProvider>
+      </MotionProvider>
+    </ThemeScope>
   );
 }
 
 function AdminShell({
   enabled,
+  owner,
   children,
 }: {
   enabled: boolean;
+  owner: SiteSettings | null;
   children: ReactNode;
 }) {
   const pathname = usePathname();
   const router = useRouter();
   const reduce = useReducedMotion();
   const [unread, setUnread] = useState(0);
-  const [owner, setOwner] = useState<Pick<
-    SiteSettings,
-    "ownerName" | "email" | "avatarUrl"
-  > | null>(null);
   const [mobileOpen, setMobileOpen] = useState(false);
 
   useEffect(() => {
@@ -123,7 +174,6 @@ function AdminShell({
         () => {},
       );
     void loadUnread();
-    api<SiteSettings>("/settings").then(setOwner, () => {});
     window.addEventListener(MESSAGES_CHANGED, loadUnread);
     return () => window.removeEventListener(MESSAGES_CHANGED, loadUnread);
   }, [enabled]);
@@ -133,7 +183,7 @@ function AdminShell({
     router.replace("/admin/login");
   };
 
-  const current = ALL_ITEMS.find((i) => i.href === pathname);
+  const current = PAGES.find((i) => i.href === pathname);
 
   const sidebar = (
     <div className="flex h-full flex-col">
@@ -205,36 +255,11 @@ function AdminShell({
         <a
           href="/"
           target="_blank"
-          className="mb-2 flex h-9 items-center gap-2.5 rounded-lg px-2.5 text-sm text-muted-foreground transition-colors hover:bg-muted/60 hover:text-foreground"
+          className="flex h-9 items-center gap-2.5 rounded-lg px-2.5 text-sm text-muted-foreground transition-colors hover:bg-muted/60 hover:text-foreground"
         >
           <ExternalLink className="size-4" />
           View live site
         </a>
-        <div className="flex items-center gap-2.5 rounded-lg border border-border bg-background/50 p-2">
-          {owner?.avatarUrl ? (
-            // eslint-disable-next-line @next/next/no-img-element -- arbitrary admin-provided URL
-            <img
-              src={owner.avatarUrl}
-              alt=""
-              className="size-8 rounded-full object-cover"
-            />
-          ) : (
-            <span className="grid size-8 place-items-center rounded-full bg-secondary text-xs font-semibold text-secondary-foreground">
-              {(owner?.ownerName || "A").slice(0, 1)}
-            </span>
-          )}
-          <div className="min-w-0 flex-1 leading-tight">
-            <p className="truncate text-sm font-medium">
-              {owner?.ownerName || "Admin"}
-            </p>
-            <p className="truncate text-xs text-muted-foreground">
-              {owner?.email || "Signed in"}
-            </p>
-          </div>
-          <IconButton label="Log out" tone="danger" onClick={logOut}>
-            <LogOut />
-          </IconButton>
-        </div>
       </div>
     </div>
   );
@@ -311,6 +336,7 @@ function AdminShell({
             <span className="size-1.5 rounded-full bg-chart-3" />
             Live
           </span>
+          <ProfileMenu owner={owner} onLogOut={logOut} />
         </div>
       </header>
 

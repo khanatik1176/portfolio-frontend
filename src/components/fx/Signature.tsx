@@ -18,7 +18,7 @@ export function Signature({ text, className = "" }: { text: string; className?: 
       <defs>
         <linearGradient id={`${id}ink`} x1="0" y1="0" x2="1" y2="0">
           <stop offset="0" stopColor="var(--chart-2)" />
-          <stop offset="0.5" stopColor="oklch(0.72 0.2 330)" />
+          <stop offset="0.5" stopColor="var(--blend)" />
           <stop offset="1" stopColor="var(--primary)" />
         </linearGradient>
       </defs>

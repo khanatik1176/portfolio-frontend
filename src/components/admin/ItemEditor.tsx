@@ -1,12 +1,16 @@
 "use client";
 
 import { ChevronRight } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { api, json } from "@/lib/api";
+import { shrinkPhoto } from "@/lib/image";
+import type { MediaFile } from "@/lib/images";
 import type { SectionItem } from "@/lib/types";
 import { useFeedback } from "./feedback";
 import { JsonField } from "./JsonField";
-import type { ItemShape } from "./schema";
+import { ProjectWriter, type ProjectText } from "./ProjectWriter";
+import { setField, type ItemShape } from "./schema";
+import { SitePreview } from "./SitePreview";
 import { SchemaForm, TagInput } from "./SchemaForm";
 import { Button, Drawer, ErrorText, Field, inputClass, Switch } from "./ui";
 
@@ -28,6 +32,16 @@ const EMPTY: ItemDraft = {
 // Dates are picked by month; stored as the first of that month (UTC).
 const toMonth = (d: string | null) => (d ? d.slice(0, 7) : "");
 const fromMonth = (m: string) => (m ? `${m}-01T00:00:00.000Z` : null);
+
+/** A complete web address from what was typed, or "" when it isn't one yet. */
+function siteUrl(typed: string | null) {
+  const text = typed?.trim() ?? "";
+  const url = /^https?:\/\//i.test(text) ? text : `https://${text}`;
+  return URL.canParse(url) && new URL(url).hostname.includes(".") ? url : "";
+}
+/** Pictures taken of a site are replaced along with its address; uploaded ones are the owner's choice. */
+const isCaptured = (imageUrl: string | null) =>
+  !!imageUrl?.includes("/previews/");
 
 /**
  * Drawer that creates (no `item`) or edits a section item. Fields and labels
@@ -59,6 +73,11 @@ export function ItemEditor({
   const [saving, setSaving] = useState(false);
   const [formRev, setFormRev] = useState(0);
   const [jsonRev, setJsonRev] = useState(0);
+  const [shooting, setShooting] = useState(false);
+  const [shotError, setShotError] = useState<string | null>(null);
+  const shot = useRef<Promise<string | null> | null>(null);
+  /** The address the picture was last taken for, or that needs none. */
+  const shotOf = useRef(siteUrl(item?.link ?? null));
   const set = (patch: Partial<ItemDraft>) =>
     setDraft((d) => ({ ...d, ...patch }));
 
@@ -66,16 +85,128 @@ export function ItemEditor({
     if (open) onDraft(draft);
   }, [open, draft, onDraft]);
 
+  /** Takes a picture of the live site for the card. Resolves to null when that fails. */
+  function capture(link: string) {
+    shotOf.current = link;
+    setShooting(true);
+    setShotError(null);
+    const taking = api<{ url: string }>("/sections/items/preview", {
+      method: "POST",
+      body: json({ url: link }),
+    })
+      .then(
+        ({ url }) => {
+          // A newer picture, or the owner's own, has taken over.
+          if (shot.current !== taking) return null;
+          set({ imageUrl: url });
+          return url;
+        },
+        (e: Error) => {
+          if (shot.current === taking) setShotError(e.message);
+          return null;
+        },
+      )
+      .finally(() => {
+        if (shot.current !== taking) return;
+        shot.current = null;
+        setShooting(false);
+      });
+    shot.current = taking;
+    return taking;
+  }
+
+  /** Drops a picture that is still being taken. */
+  function stopCapture() {
+    shot.current = null;
+    shotOf.current = siteUrl(draft.link);
+    setShooting(false);
+    setShotError(null);
+  }
+
+  /** Completes the address and, when it changed, takes its picture. */
+  function finishLink() {
+    if (!shape.sitePreview) return;
+    const link = siteUrl(draft.link);
+    if (link && link !== draft.link) set({ link });
+    if (link === shotOf.current) return;
+    if (!link && draft.link?.trim()) return; // still being typed
+    stopCapture();
+    if (draft.imageUrl && !isCaptured(draft.imageUrl)) return;
+    set({ imageUrl: null }); // it showed the old address
+    if (link) void capture(link);
+  }
+
+  async function uploadPicture(file: File) {
+    stopCapture();
+    try {
+      const form = new FormData();
+      form.append("file", await shrinkPhoto(file), file.name);
+      const { url } = await api<MediaFile>("/media/photos", {
+        method: "POST",
+        body: form,
+      });
+      set({ imageUrl: url });
+    } catch (e) {
+      setShotError((e as Error).message);
+    }
+  }
+
+  /** Puts AI text in the form, keeping a name and context that were already typed. */
+  function fill(text: ProjectText) {
+    const before = draft;
+    const have = new Set(draft.tags.map((t) => t.toLowerCase()));
+    const refresh = () => {
+      setFormRev((r) => r + 1);
+      setJsonRev((r) => r + 1);
+    };
+    set({
+      title: draft.title.trim() || text.title,
+      subtitle: draft.subtitle?.trim() || text.subtitle || null,
+      description: text.description,
+      tags: [
+        ...draft.tags,
+        ...text.tags.filter((t) => !have.has(t.toLowerCase())),
+      ],
+      data: setField(draft.data, "highlights", text.highlights),
+    });
+    refresh();
+    return () => {
+      // Only the written fields go back; later edits elsewhere stay.
+      set({
+        title: before.title,
+        subtitle: before.subtitle,
+        description: before.description,
+        tags: before.tags,
+      });
+      setDraft((d) => ({
+        ...d,
+        data: setField(d.data, "highlights", before.data.highlights),
+      }));
+      refresh();
+    };
+  }
+
   async function save() {
     setSaving(true);
     setError(null);
     // `draft` starts as the full record when editing, but the API rejects
     // read-only fields (id, sectionId, timestamps), so send only editable ones.
-    // Empty values are left out so optional fields validate.
+    // Emptied fields are sent as null, which clears them; a new item just leaves them out.
+    const pictured = shotOf.current;
+    finishLink();
+    const moved = shotOf.current !== pictured;
+    const taking = shot.current;
+    const picture = await taking;
+    const kept = moved && isCaptured(draft.imageUrl) ? null : draft.imageUrl;
+    const ready = {
+      ...draft,
+      link: (shape.sitePreview && siteUrl(draft.link)) || draft.link,
+      imageUrl: picture ?? kept,
+    };
     const body = Object.fromEntries(
       (Object.keys(EMPTY) as (keyof ItemDraft)[])
-        .map((key) => [key, draft[key]] as const)
-        .filter(([, v]) => v !== "" && v !== null),
+        .map((key) => [key, ready[key] === "" ? null : ready[key]] as const)
+        .filter(([, v]) => item || v !== null),
     );
     try {
       await api(
@@ -85,7 +216,9 @@ export function ItemEditor({
           body: json(body),
         },
       );
-      toast(item ? `Saved “${draft.title}”` : `Added “${draft.title}”`);
+      if (taking && !picture)
+        toast("Saved, but the website picture couldn't be taken.", "error");
+      else toast(item ? `Saved “${draft.title}”` : `Added “${draft.title}”`);
       onSaved();
     } catch (e) {
       setError((e as Error).message);
@@ -105,6 +238,7 @@ export function ItemEditor({
         value={draft[key] ?? ""}
         placeholder={placeholder}
         onChange={(e) => set({ [key]: e.target.value })}
+        onBlur={key === "link" ? finishLink : undefined}
         className={inputClass}
       />
     </Field>
@@ -122,7 +256,13 @@ export function ItemEditor({
             Cancel
           </Button>
           <Button onClick={save} disabled={!draft.title || saving}>
-            {saving ? "Saving…" : item ? "Save" : `Add ${shape.noun}`}
+            {saving
+              ? shooting
+                ? "Taking a picture…"
+                : "Saving…"
+              : item
+                ? "Save"
+                : `Add ${shape.noun}`}
           </Button>
         </>
       }
@@ -134,6 +274,7 @@ export function ItemEditor({
           void save();
         }}
       >
+        {shape.writer && <ProjectWriter known={draft} onWritten={fill} />}
         <div className="grid gap-4 sm:grid-cols-2">
           {text("title", shape.title)}
           {shape.subtitle && text("subtitle", shape.subtitle)}
@@ -143,6 +284,21 @@ export function ItemEditor({
             </div>
           )}
         </div>
+
+        {shape.sitePreview && (
+          <SitePreview
+            item={draft}
+            canCapture={!!siteUrl(draft.link)}
+            busy={shooting}
+            error={shotError}
+            onCapture={() => void capture(siteUrl(draft.link))}
+            onUpload={uploadPicture}
+            onRemove={() => {
+              stopCapture();
+              set({ imageUrl: null });
+            }}
+          />
+        )}
 
         {shape.dates && (
           <div className="grid gap-4 sm:grid-cols-2">

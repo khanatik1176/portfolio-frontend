@@ -23,7 +23,7 @@ export function CardIndex({ value, size = "md", className = "" }: { value: strin
       >
         {/* Face */}
         <div
-          className={`absolute inset-0 flex flex-col justify-between border-2 border-primary/60 bg-[linear-gradient(160deg,oklch(0.27_0.1_305),oklch(0.17_0.05_300))] p-1.5 shadow-[0_10px_30px_-10px_var(--secondary)] [backface-visibility:hidden] ${dims}`}
+          className={`absolute inset-0 flex flex-col justify-between border-2 border-primary/60 bg-[linear-gradient(160deg,oklch(0.27_calc(0.1*var(--stage-c))_var(--stage-h2)),oklch(0.17_calc(0.05*var(--stage-c))_var(--stage-h)))] p-1.5 shadow-[0_10px_30px_-10px_var(--secondary)] [backface-visibility:hidden] ${dims}`}
         >
           <span className="font-display text-[10px] leading-none font-extrabold text-primary">✦</span>
           <span className={`text-center font-sans leading-none font-bold tracking-tight text-primary tabular-nums ${size === "sm" ? "text-lg" : "text-[1.7rem]"}`}>{value}</span>

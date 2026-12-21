@@ -30,6 +30,15 @@ export interface SocialLink {
   url: string;
 }
 
+export interface SeoSettings {
+  title?: string;
+  description?: string;
+  /** Image shown when the site is shared. */
+  ogImage?: string;
+  /** Asks search engines not to list the site. */
+  noindex?: boolean;
+}
+
 export interface SiteSettings {
   id: number;
   siteName: string;

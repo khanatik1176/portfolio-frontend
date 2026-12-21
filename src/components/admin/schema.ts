@@ -64,7 +64,7 @@ export const layoutOf = (section: Pick<Section, "type" | "content">): Layout =>
 
 /** What the section shows, in plain words, above its form. */
 export const LAYOUT_ABOUT: Record<Layout, string> = {
-  HERO: "The opening screen: your name, rotating roles, buttons and the Joker card. Your name and photo come from Site settings.",
+  HERO: "The opening screen: your name, rotating roles, buttons and the Joker card. Your name and photo come from your Profile; the animated banner is chosen in the Media library.",
   ABOUT:
     "Your story, with number tiles below it. Traits and interests also appear in the hero.",
   SKILLS: "One card per skill category. Add each category as an item.",
@@ -251,6 +251,10 @@ export interface ItemShape {
   tags?: string;
   link?: string;
   dates?: { start: string; end?: string };
+  /** Offers to write the text with AI. */
+  writer?: boolean;
+  /** Shows a picture of the live site on the card. */
+  sitePreview?: boolean;
   data: FieldDef[];
 }
 
@@ -320,6 +324,8 @@ export const ITEM_SHAPES: Record<Layout, ItemShape | null> = {
   },
   PROJECTS: {
     noun: "project",
+    writer: true,
+    sitePreview: true,
     title: "Project name",
     subtitle: "Context",
     description: "Description",

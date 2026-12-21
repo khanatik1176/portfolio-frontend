@@ -1,7 +1,7 @@
 "use client";
 
 import { motion, useMotionTemplate, useMotionValue, useReducedMotion, useSpring, useTransform } from "motion/react";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { TechIcon } from "./TechIcon";
 
 function Corner({ flip = false }: { flip?: boolean }) {
@@ -33,7 +33,7 @@ function CardBack({ tone }: { tone: "purple" | "green" }) {
  * toward the cursor with a moving holographic sheen, a fanned deck behind it
  * and tech chips floating around.
  */
-export function JokerCard({ name, role, avatarUrl, chips }: { name: string; role: string; avatarUrl: string | null; chips: string[] }) {
+export function JokerCard({ name, role, avatarUrl, picture, chips }: { name: string; role: string; avatarUrl: string | null; /** Shown in place of the avatar. */ picture?: ReactNode; chips: string[] }) {
   const reduce = useReducedMotion();
   const [hover, setHover] = useState(false);
   const mx = useMotionValue(0.5);
@@ -43,7 +43,7 @@ export function JokerCard({ name, role, avatarUrl, chips }: { name: string; role
   const px = useTransform(mx, (v) => v * 100);
   const py = useTransform(my, (v) => v * 100);
   const sheen = useMotionTemplate`radial-gradient(circle at ${px}% ${py}%, rgb(255 255 255 / 0.28), transparent 45%)`;
-  const holo = useMotionTemplate`linear-gradient(${useTransform(mx, [0, 1], [100, 160])}deg, transparent 20%, oklch(0.87 0.23 135 / 0.22) 40%, oklch(0.66 0.24 305 / 0.28) 55%, transparent 75%)`;
+  const holo = useMotionTemplate`linear-gradient(${useTransform(mx, [0, 1], [100, 160])}deg, transparent 20%, color-mix(in oklab, var(--primary) 22%, transparent) 40%, color-mix(in oklab, var(--chart-2) 28%, transparent) 55%, transparent 75%)`;
 
   const chipPos = ["-left-6 top-[12%]", "-right-8 top-[38%]", "-left-10 bottom-[18%]", "-right-4 bottom-[6%]"];
 
@@ -79,15 +79,15 @@ export function JokerCard({ name, role, avatarUrl, chips }: { name: string; role
         {/* Face card */}
         <motion.div
           style={{ rotateX, rotateY, transformStyle: "preserve-3d" }}
-          className="absolute inset-0 overflow-hidden rounded-[1.75rem] border-2 border-primary/50 bg-[linear-gradient(160deg,oklch(0.26_0.1_305),oklch(0.16_0.04_300))] shadow-[0_30px_80px_-20px_oklch(0.52_0.24_305/0.7)]"
+          className="absolute inset-0 overflow-hidden rounded-[1.75rem] border-2 border-primary/50 bg-[linear-gradient(160deg,oklch(0.26_calc(0.1*var(--stage-c))_var(--stage-h2)),oklch(0.16_calc(0.04*var(--stage-c))_var(--stage-h)))] shadow-[0_30px_80px_-20px_color-mix(in_oklab,var(--secondary)_70%,transparent)]"
         >
           <Corner />
           <Corner flip />
           <div className="absolute inset-x-12 top-14 bottom-28 overflow-hidden rounded-2xl border-2 border-chart-2/60">
-            {avatarUrl && (
+            {picture ?? (avatarUrl && (
               // eslint-disable-next-line @next/next/no-img-element
               <img src={avatarUrl} alt={name} className="h-full w-full object-cover" />
-            )}
+            ))}
             <div aria-hidden className="absolute inset-0 bg-gradient-to-t from-secondary/60 via-transparent to-transparent" />
           </div>
           <div className="absolute inset-x-6 bottom-8 text-center">

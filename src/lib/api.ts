@@ -14,6 +14,8 @@ export class ApiError extends Error {
   constructor(
     public status: number,
     message: string,
+    /** The whole answer, for errors that carry more than a message. */
+    public data: Record<string, unknown> = {},
   ) {
     super(message);
   }
@@ -25,7 +27,10 @@ export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
   const res = await fetch(`${API_URL}${path}`, {
     ...init,
     headers: {
-      "Content-Type": "application/json",
+      // For a form, the browser adds its own type with the boundary.
+      ...(init.body instanceof FormData
+        ? {}
+        : { "Content-Type": "application/json" }),
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
       ...init.headers,
     },
@@ -37,7 +42,7 @@ export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
       ? body.message.join(", ")
       : (body.message ?? res.statusText);
     if (res.status === 401) auth.clear();
-    throw new ApiError(res.status, message);
+    throw new ApiError(res.status, message, body);
   }
   return res.status === 204 ? (undefined as T) : res.json();
 }

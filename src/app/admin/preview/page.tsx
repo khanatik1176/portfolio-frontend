@@ -2,6 +2,7 @@
 
 import { Component, useEffect, useState, type ReactNode } from "react";
 import { MotionProvider } from "@/components/fx/MotionProvider";
+import { ThemeScope } from "@/components/fx/ThemeScope";
 import { SectionRenderer } from "@/components/sections/SectionRenderer";
 import { PREVIEW_MESSAGE, PREVIEW_READY } from "@/components/admin/meta";
 import type { SectionProps } from "@/components/sections/types";
@@ -40,15 +41,17 @@ export default function PreviewPage() {
   }
 
   return (
-    <MotionProvider>
-      <div className="overflow-x-clip pb-16">
-        <main className="mx-auto max-w-[110rem] px-4 lg:px-8">
-          <PreviewBoundary resetKey={version}>
-            <SectionRenderer {...props} />
-          </PreviewBoundary>
-        </main>
-      </div>
-    </MotionProvider>
+    <ThemeScope theme={props.settings.theme}>
+      <MotionProvider>
+        <div className="overflow-x-clip pb-16">
+          <main className="mx-auto max-w-[110rem] px-4 lg:px-8">
+            <PreviewBoundary resetKey={version}>
+              <SectionRenderer {...props} />
+            </PreviewBoundary>
+          </main>
+        </div>
+      </MotionProvider>
+    </ThemeScope>
   );
 }
 

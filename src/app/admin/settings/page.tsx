@@ -1,155 +1,82 @@
 "use client";
 
-import { AnimatePresence, motion } from "motion/react";
-import { Link2, Plus, Trash2 } from "lucide-react";
-import { useCallback, useEffect, useState, type ReactNode } from "react";
-import { useFeedback } from "@/components/admin/feedback";
-import { setField } from "@/components/admin/schema";
+import type { ReactNode } from "react";
+import { PalettePicker } from "@/components/admin/PalettePicker";
+import { PasswordForm } from "@/components/admin/PasswordForm";
+import { SaveBar, useSettingsForm } from "@/components/admin/settingsForm";
 import {
-  Button,
   Card,
-  EmptyState,
+  CardHeader,
   ErrorText,
   Field,
-  IconButton,
   inputClass,
-  Kbd,
   PageHeader,
   Skeleton,
+  Switch,
 } from "@/components/admin/ui";
-import { SocialIcon } from "@/components/fx/SocialIcon";
-import { api, json } from "@/lib/api";
-import type { SiteSettings, SocialLink } from "@/lib/types";
+import { COLOR_KEYS, type Colors, type Palette } from "@/lib/theme";
+import type { Json, SeoSettings } from "@/lib/types";
 
-/** Settings group: title and description on the left, fields on the right (stacked on small screens). */
-function Group({
-  title,
-  description,
-  children,
-}: {
-  title: string;
-  description: string;
-  children: ReactNode;
-}) {
-  return (
-    <section className="grid gap-4 border-b border-border py-8 first:pt-2 last:border-0 lg:grid-cols-[16rem_minmax(0,1fr)] lg:gap-10">
-      <div>
-        <h2 className="font-semibold">{title}</h2>
-        <p className="mt-1 text-sm text-muted-foreground">{description}</p>
-      </div>
-      <Card className="grid gap-4 p-5 sm:grid-cols-2">{children}</Card>
-    </section>
-  );
-}
+const KEYS = ["siteName", "seo", "theme"] as const;
 
+/** Drops empty values so the site falls back to its defaults. */
+const compact = (o: object) =>
+  Object.fromEntries(Object.entries(o).filter(([, v]) => v));
+
+/** Site-wide settings: name, search and sharing, colors and the admin password. Personal details live in Profile. */
 export default function SettingsPage() {
-  const { toast } = useFeedback();
-  const [settings, setSettings] = useState<SiteSettings | null>(null);
-  const [saved, setSaved] = useState<SiteSettings | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [saving, setSaving] = useState(false);
-
-  useEffect(() => {
-    api<SiteSettings>("/settings").then(
-      (s) => {
-        setSettings(s);
-        setSaved(s);
-      },
-      (e) => setError(e.message),
-    );
-  }, []);
-
-  const dirty =
-    !!settings && JSON.stringify(settings) !== JSON.stringify(saved);
-
-  const save = useCallback(async () => {
-    if (!settings) return;
-    setSaving(true);
-    setError(null);
-    const s = settings;
-    const body = {
-      siteName: s.siteName,
-      ownerName: s.ownerName,
-      headline: s.headline,
-      bio: s.bio,
-      avatarUrl: s.avatarUrl || undefined,
-      resumeUrl: s.resumeUrl || undefined,
-      email: s.email || undefined,
-      location: s.location || undefined,
-      socials: s.socials,
-      seo: s.seo,
-    };
-    try {
-      const next = await api<SiteSettings>("/settings", {
-        method: "PATCH",
-        body: json(body),
-      });
-      setSettings(next);
-      setSaved(next);
-      toast("Settings saved, live on the site");
-    } catch (e) {
-      setError((e as Error).message);
-      toast("Couldn't save settings", "error");
-    } finally {
-      setSaving(false);
-    }
-  }, [settings, toast]);
-
-  // ⌘S / Ctrl+S saves.
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "s") {
-        e.preventDefault();
-        if (dirty && !saving) void save();
-      }
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [dirty, saving, save]);
+  const {
+    settings,
+    saved,
+    set,
+    dirty,
+    saving,
+    error,
+    save,
+    discard,
+    storeNow,
+  } = useSettingsForm(KEYS, "Settings saved, live on the site");
 
   if (!settings) {
     return error ? (
       <ErrorText error={error} />
     ) : (
-      <div className="grid max-w-5xl gap-4">
-        <Skeleton className="h-10 w-60" />
-        <Skeleton className="h-72" />
-        <Skeleton className="h-48" />
+      <div className="mx-auto grid max-w-[110rem] gap-6 xl:grid-cols-2">
+        <Skeleton className="h-10 w-60 xl:col-span-2" />
+        <Skeleton className="h-96" />
+        <Skeleton className="h-96" />
       </div>
     );
   }
 
-  const set = <K extends keyof SiteSettings>(key: K, value: SiteSettings[K]) =>
-    setSettings({ ...settings, [key]: value });
-  const text = (
-    key: keyof SiteSettings,
-    label: string,
-    placeholder?: string,
-    hint?: string,
-  ) => (
-    <Field label={label} hint={hint}>
-      <input
-        value={(settings[key] as string | null) ?? ""}
-        placeholder={placeholder}
-        onChange={(e) => set(key, e.target.value as never)}
-        className={inputClass}
-      />
-    </Field>
-  );
-  const updateSocial = (i: number, patch: Partial<SocialLink>) =>
-    set(
-      "socials",
-      settings.socials.map((s, j) => (j === i ? { ...s, ...patch } : s)),
+  const seo = settings.seo as SeoSettings;
+  const setSeo = (patch: SeoSettings) =>
+    set("seo", compact({ ...seo, ...patch }));
+  /** Stores the palette list now, but leaves the colors in use for the Save bar. */
+  const savePalettes = (list: Palette[], select?: Colors) => {
+    const withList = (colors: Json | Colors): Json => ({
+      ...Object.fromEntries(
+        Object.entries(colors).filter(([k]) =>
+          (COLOR_KEYS as readonly string[]).includes(k),
+        ),
+      ),
+      ...(list.length ? { saved: list } : {}),
+      // The media library's picture choices live beside the colors.
+      ...(saved?.theme.images ? { images: saved.theme.images } : {}),
+    });
+    return storeNow(
+      "theme",
+      withList(saved?.theme ?? {}),
+      withList(select ?? settings.theme),
     );
-
-  const seo = settings.seo as { title?: string; description?: string };
+  };
   const siteHost = typeof window === "undefined" ? "" : window.location.host;
 
   return (
-    <div className="max-w-5xl pb-24">
+    <div className="mx-auto max-w-[110rem] pb-24">
       <PageHeader
         title="Site settings"
-        description="Your identity, contact details and search appearance, used across the whole site."
+        description="How the website itself looks, gets found and stays secure."
       />
       {error && (
         <div className="mt-4">
@@ -157,210 +84,184 @@ export default function SettingsPage() {
         </div>
       )}
 
-      <div className="mt-6">
-        <Group
-          title="Profile"
-          description="Who you are. Your name and headline lead the hero; the avatar is the photo on the Joker card."
-        >
-          {text("ownerName", "Your name", "Jane Doe")}
-          {text(
-            "siteName",
-            "Site name",
-            "Jane Doe Portfolio",
-            "Shown in the browser tab when no SEO title is set.",
-          )}
-          <div className="sm:col-span-2">
-            {text("headline", "Headline", "Full-stack engineer building…")}
-          </div>
-          <div className="flex items-end gap-3 sm:col-span-2">
-            {settings.avatarUrl ? (
-              // eslint-disable-next-line @next/next/no-img-element -- arbitrary admin-provided URL
-              <img
-                src={settings.avatarUrl}
-                alt=""
-                className="size-[38px] shrink-0 rounded-lg border border-border object-cover"
-              />
-            ) : (
-              <span className="size-[38px] shrink-0 rounded-lg border border-dashed border-border" />
-            )}
-            <div className="flex-1">
-              {text("avatarUrl", "Avatar URL", "https://…")}
-            </div>
-          </div>
-          <Field
-            label="Bio"
-            className="sm:col-span-2"
-            hint={`${settings.bio.length} characters`}
-          >
-            <textarea
-              rows={5}
-              value={settings.bio}
-              onChange={(e) => set("bio", e.target.value)}
-              className={inputClass}
-            />
-          </Field>
-        </Group>
-
-        <Group
-          title="Contact"
-          description="How visitors reach you. Shown in the contact section, footer and command palette."
-        >
-          {text("email", "Public email", "you@example.com")}
-          {text("location", "Location", "Dhaka, Bangladesh")}
-          <div className="sm:col-span-2">
-            {text(
-              "resumeUrl",
-              "Resume URL",
-              "https://…/cv.pdf",
-              "Powers the “Download CV” buttons.",
-            )}
-          </div>
-        </Group>
-
-        <Group
-          title="Social links"
-          description="Profiles shown as icons. The platform name picks the icon, e.g. github, linkedin, x."
-        >
-          <div className="grid gap-2 sm:col-span-2">
-            {settings.socials.length === 0 && (
-              <EmptyState
-                icon={<Link2 />}
-                title="No links yet"
-                description="Add GitHub, LinkedIn or anywhere else people can find you."
-              />
-            )}
-            {settings.socials.map((s, i) => (
-              <div key={i} className="flex items-center gap-2">
-                <span className="grid size-9 shrink-0 place-items-center rounded-lg border border-border bg-muted text-muted-foreground">
-                  <SocialIcon platform={s.platform} className="size-4" />
-                </span>
-                <input
-                  placeholder="platform"
-                  aria-label="Platform"
-                  value={s.platform}
-                  onChange={(e) =>
-                    updateSocial(i, { platform: e.target.value })
-                  }
-                  className={`${inputClass} w-28 sm:w-36`}
-                />
-                <input
-                  placeholder="https://"
-                  aria-label="URL"
-                  value={s.url}
-                  onChange={(e) => updateSocial(i, { url: e.target.value })}
-                  className={inputClass}
-                />
-                <IconButton
-                  label="Remove link"
-                  tone="danger"
-                  onClick={() =>
-                    set(
-                      "socials",
-                      settings.socials.filter((_, j) => j !== i),
-                    )
-                  }
-                >
-                  <Trash2 />
-                </IconButton>
-              </div>
-            ))}
-            <Button
-              variant="secondary"
-              size="sm"
-              className="mt-1 w-fit"
-              onClick={() =>
-                set("socials", [...settings.socials, { platform: "", url: "" }])
-              }
+      <div className="mt-6 grid grid-cols-[minmax(0,1fr)] gap-6 xl:grid-cols-2">
+        <div className="grid grid-cols-[minmax(0,1fr)] grid-rows-[auto_1fr] gap-6">
+          <Panel title="General" description="The name of the website.">
+            <Field
+              label="Site name"
+              className="sm:col-span-2"
+              hint="Shown in the browser tab when no page title is set, and in link previews."
             >
-              <Plus /> Add link
-            </Button>
-          </div>
-        </Group>
-
-        <Group
-          title="SEO"
-          description="How the site appears in search results and link previews."
+              <input
+                value={settings.siteName}
+                placeholder="Jane Doe Portfolio"
+                onChange={(e) => set("siteName", e.target.value)}
+                className={inputClass}
+              />
+            </Field>
+          </Panel>
+          <Panel
+            title="Search engines"
+            description="How the site appears on Google and other search engines."
+          >
+            <Field
+              label="Page title"
+              className="sm:col-span-2"
+              hint={<CharCount value={seo.title ?? ""} max={60} />}
+            >
+              <input
+                value={seo.title ?? ""}
+                placeholder={settings.siteName || "Jane Doe · Software Engineer"}
+                onChange={(e) => setSeo({ title: e.target.value })}
+                className={inputClass}
+              />
+            </Field>
+            <Field
+              label="Description"
+              className="sm:col-span-2"
+              hint={<CharCount value={seo.description ?? ""} max={160} />}
+            >
+              <textarea
+                rows={3}
+                value={seo.description ?? ""}
+                placeholder={
+                  settings.headline ||
+                  "One or two sentences about you and your work."
+                }
+                onChange={(e) => setSeo({ description: e.target.value })}
+                className={inputClass}
+              />
+            </Field>
+            <div className="flex items-center justify-between gap-4 rounded-lg border border-border px-3 py-2.5 sm:col-span-2">
+              <div>
+                <p className="text-sm font-medium">Show in search results</p>
+                <p className="text-xs text-muted-foreground">
+                  Off asks search engines not to list the site. Anyone with the
+                  link can still open it.
+                </p>
+              </div>
+              <Switch
+                label="Show in search results"
+                checked={!seo.noindex}
+                onChange={(on) => setSeo({ noindex: !on })}
+              />
+            </div>
+            <div className="rounded-lg border border-border bg-background/60 p-4 sm:col-span-2">
+              <p className="mb-2 text-[11px] font-medium tracking-wider text-muted-foreground uppercase">
+                Search preview
+              </p>
+              <p className="truncate text-xs text-muted-foreground">{siteHost}</p>
+              <p className="mt-0.5 truncate text-lg text-[oklch(0.75_0.12_260)]">
+                {seo.title || settings.siteName || "Your page title"}
+              </p>
+              <p className="line-clamp-2 text-sm text-muted-foreground">
+                {seo.description ||
+                  settings.headline ||
+                  "Your description appears here."}
+              </p>
+            </div>
+          </Panel>
+        </div>
+        <div className="grid grid-cols-[minmax(0,1fr)] grid-rows-[auto_1fr] gap-6">
+          <Panel
+            title="Link sharing"
+            description="The picture shown when your site is shared on LinkedIn, Facebook or WhatsApp."
+          >
+            <Field
+              label="Share image URL"
+              className="sm:col-span-2"
+              hint="Starts with https://. 1200 × 630 pixels works best."
+            >
+              <input
+                type="url"
+                value={seo.ogImage ?? ""}
+                placeholder="https://…/share.png"
+                onChange={(e) => setSeo({ ogImage: e.target.value })}
+                className={inputClass}
+              />
+            </Field>
+            <div className="rounded-lg border border-border bg-background/60 p-4 sm:col-span-2">
+              <p className="mb-3 text-[11px] font-medium tracking-wider text-muted-foreground uppercase">
+                Link preview
+              </p>
+              <div className="flex flex-col gap-4 sm:flex-row sm:items-center">
+                {seo.ogImage ? (
+                  // eslint-disable-next-line @next/next/no-img-element -- arbitrary admin-provided URL
+                  <img
+                    src={seo.ogImage}
+                    alt="Share image preview"
+                    className="aspect-[1200/630] w-full rounded-lg border border-border object-cover sm:w-52"
+                  />
+                ) : (
+                  <span className="grid aspect-[1200/630] w-full shrink-0 place-items-center rounded-lg border border-dashed border-border text-xs text-muted-foreground sm:w-52">
+                    No image yet
+                  </span>
+                )}
+                <div className="min-w-0">
+                  <p className="truncate text-xs text-muted-foreground">
+                    {siteHost}
+                  </p>
+                  <p className="mt-0.5 line-clamp-2 text-sm font-semibold">
+                    {seo.title || settings.siteName || "Your page title"}
+                  </p>
+                  <p className="mt-1 line-clamp-2 text-xs text-muted-foreground">
+                    {seo.description ||
+                      settings.headline ||
+                      "Your description appears here."}
+                  </p>
+                </div>
+              </div>
+            </div>
+          </Panel>
+          <Panel
+            title="Security"
+            description="Change the password for this admin panel. It saves separately from the rest of the page."
+          >
+            <PasswordForm />
+          </Panel>
+        </div>
+        <Panel
+          className="xl:col-span-2"
+          title="Colors"
+          description="Pick a palette or create your own. It colors the public site and this admin panel once you press Save."
         >
-          <Field
-            label="Page title"
-            className="sm:col-span-2"
-            hint={<CharCount value={seo.title ?? ""} max={60} />}
-          >
-            <input
-              value={seo.title ?? ""}
-              placeholder={settings.siteName || "Jane Doe · Software Engineer"}
-              onChange={(e) =>
-                set("seo", setField(settings.seo, "title", e.target.value))
-              }
-              className={inputClass}
-            />
-          </Field>
-          <Field
-            label="Description"
-            className="sm:col-span-2"
-            hint={<CharCount value={seo.description ?? ""} max={160} />}
-          >
-            <textarea
-              rows={3}
-              value={seo.description ?? ""}
-              placeholder={
-                settings.headline ||
-                "One or two sentences about you and your work."
-              }
-              onChange={(e) =>
-                set(
-                  "seo",
-                  setField(settings.seo, "description", e.target.value),
-                )
-              }
-              className={inputClass}
-            />
-          </Field>
-          {/* Search result preview */}
-          <div className="rounded-lg border border-border bg-background/60 p-4 sm:col-span-2">
-            <p className="mb-2 text-[11px] font-medium tracking-wider text-muted-foreground uppercase">
-              Search preview
-            </p>
-            <p className="truncate text-xs text-muted-foreground">{siteHost}</p>
-            <p className="mt-0.5 truncate text-lg text-[oklch(0.75_0.12_260)]">
-              {seo.title || settings.siteName || "Your page title"}
-            </p>
-            <p className="line-clamp-2 text-sm text-muted-foreground">
-              {seo.description ||
-                settings.headline ||
-                "Your description appears here."}
-            </p>
-          </div>
-        </Group>
+          <PalettePicker
+            theme={settings.theme}
+            onChange={(theme) => set("theme", theme)}
+            onSaveList={savePalettes}
+          />
+        </Panel>
       </div>
 
-      {/* Save bar slides up while there are unsaved changes */}
-      <AnimatePresence>
-        {dirty && (
-          <motion.div
-            initial={{ y: 80, opacity: 0 }}
-            animate={{ y: 0, opacity: 1 }}
-            exit={{ y: 80, opacity: 0 }}
-            transition={{ type: "spring", stiffness: 400, damping: 34 }}
-            className="fixed inset-x-4 bottom-4 z-30 mx-auto flex max-w-xl items-center gap-3 rounded-xl border border-border bg-popover/95 p-2 pl-4 shadow-xl backdrop-blur-xl lg:left-64"
-          >
-            <span className="size-2 shrink-0 rounded-full bg-primary" />
-            <p className="flex-1 text-sm">Unsaved changes</p>
-            <Button variant="ghost" onClick={() => setSettings(saved)}>
-              Discard
-            </Button>
-            <Button onClick={save} disabled={saving}>
-              {saving ? "Saving…" : "Save"}
-              {!saving && (
-                <span className="hidden opacity-70 sm:inline">
-                  <Kbd>⌘S</Kbd>
-                </span>
-              )}
-            </Button>
-          </motion.div>
-        )}
-      </AnimatePresence>
+      <SaveBar
+        dirty={dirty}
+        saving={saving}
+        onSave={save}
+        onDiscard={discard}
+      />
     </div>
+  );
+}
+
+/** One settings card: heading on top, fields below in up to two columns. */
+function Panel({
+  title,
+  description,
+  className,
+  children,
+}: {
+  title: string;
+  description: string;
+  className?: string;
+  children: ReactNode;
+}) {
+  return (
+    <Card className={className}>
+      <CardHeader title={title} description={description} />
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-4 p-5 sm:grid-cols-2">
+        {children}
+      </div>
+    </Card>
   );
 }
 

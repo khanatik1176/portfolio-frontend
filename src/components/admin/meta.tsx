@@ -38,6 +38,9 @@ export const MESSAGES_CHANGED = "admin:messages-changed";
 export const notifyMessagesChanged = () =>
   window.dispatchEvent(new Event(MESSAGES_CHANGED));
 
+/** Fired after the profile or settings are saved so the header avatar refreshes. */
+export const SETTINGS_CHANGED = "admin:settings-changed";
+
 /** "3m ago", "5h ago", "2d ago", then a short date. */
 export function timeAgo(iso: string, now = Date.now()) {
   const s = Math.max(0, (now - new Date(iso).getTime()) / 1000);

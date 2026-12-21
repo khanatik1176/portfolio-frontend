@@ -41,7 +41,7 @@ function Branch({ flip }: { flip?: boolean }) {
             cy={y}
             rx="6"
             ry="13"
-            fill={i % 2 ? "var(--primary)" : "oklch(0.75 0.2 140)"}
+            fill={i % 2 ? "var(--primary)" : "var(--leaf)"}
             style={{ transformBox: "fill-box", transformOrigin: "center" }}
             initial={{ scale: 0, opacity: 0 }}
             whileInView={{ scale: 1, opacity: 1 }}
@@ -125,7 +125,7 @@ function AwardCard({ item }: { item: SectionItem }) {
       whileInView={{ opacity: 1, y: 0 }}
       viewport={{ once: true, margin: "-60px" }}
       transition={{ duration: 0.8, ease: EASE }}
-      className="relative overflow-hidden rounded-[2rem] border bg-[radial-gradient(ellipse_at_18%_50%,oklch(0.24_0.09_305),var(--card)_60%)] p-6 sm:p-10 lg:p-14"
+      className="relative overflow-hidden rounded-[2rem] border bg-[radial-gradient(ellipse_at_18%_50%,oklch(0.24_calc(0.09*var(--stage-c))_var(--stage-h2)),var(--card)_60%)] p-6 sm:p-10 lg:p-14"
     >
       <div className="relative grid items-center gap-10 md:grid-cols-[auto_1fr] md:gap-14">
         <Laurel badge={badge} />

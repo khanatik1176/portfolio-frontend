@@ -6,14 +6,25 @@ import type { SectionItem } from "@/lib/types";
 
 type Kind = "map" | "dashboard" | "property" | "parcel" | "generic";
 
+type PreviewItem = Pick<SectionItem, "title" | "subtitle" | "description" | "tags" | "imageUrl" | "link">;
+
 /** Picks an illustration from what the project is about. */
-function kindOf(item: SectionItem): Kind {
+function kindOf(item: PreviewItem): Kind {
   const text = `${item.title} ${item.subtitle ?? ""} ${item.description ?? ""} ${item.tags.join(" ")}`.toLowerCase();
   if (/parcel|logistic|courier|delivery/.test(text)) return "parcel";
   if (/telematic|fleet|iot|leaflet|vehicle|gps/.test(text)) return "map";
   if (/hospital|health|clinic|patient|saas|admin/.test(text)) return "dashboard";
   if (/property|real estate|housing|rent/.test(text)) return "property";
   return "generic";
+}
+
+/** The address as a browser shows it, like "example.com". */
+function hostOf(link: string | null) {
+  try {
+    return link ? new URL(link).hostname.replace(/^www\./, "") : "";
+  } catch {
+    return "";
+  }
 }
 
 const mq = "(prefers-reduced-motion: reduce)";
@@ -248,7 +259,7 @@ const VIEWS: Record<Kind, () => React.JSX.Element> = { map: FleetMap, dashboard:
  * Browser-window frame around either the project's screenshot (imageUrl) or an
  * illustrated mock of the product, chosen from its title, tags and description.
  */
-export function ProjectPreview({ item, className = "" }: { item: SectionItem; className?: string }) {
+export function ProjectPreview({ item, className = "" }: { item: PreviewItem; className?: string }) {
   const View = VIEWS[kindOf(item)];
   return (
     <div aria-hidden className={`overflow-hidden rounded-2xl border bg-card shadow-sm ${className}`}>
@@ -256,13 +267,13 @@ export function ProjectPreview({ item, className = "" }: { item: SectionItem; cl
         <span className="h-2 w-2 rounded-full bg-foreground/15" />
         <span className="h-2 w-2 rounded-full bg-foreground/15" />
         <span className="h-2 w-2 rounded-full bg-foreground/15" />
-        <span className="mx-auto max-w-[60%] truncate rounded-md bg-background px-3 py-0.5 text-[10px] text-muted-foreground">{item.title}</span>
+        <span className="mx-auto max-w-[60%] truncate rounded-md bg-background px-3 py-0.5 text-[10px] text-muted-foreground">{(item.imageUrl && hostOf(item.link)) || item.title}</span>
         <span className="w-6" />
       </div>
       <div className="relative aspect-[16/10]">
         {item.imageUrl ? (
           // eslint-disable-next-line @next/next/no-img-element
-          <img src={item.imageUrl} alt="" className="absolute inset-0 h-full w-full object-cover object-top" />
+          <img src={item.imageUrl} alt="" loading="lazy" className="absolute inset-0 h-full w-full object-cover object-top" />
         ) : (
           <View />
         )}

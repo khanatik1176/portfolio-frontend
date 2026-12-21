@@ -10,6 +10,7 @@ import {
   Inbox,
   LayoutList,
   Rows3,
+  Users,
   type LucideIcon,
 } from "lucide-react";
 import { useEffect, useState, type CSSProperties } from "react";
@@ -26,6 +27,7 @@ import {
 } from "@/components/admin/ui";
 import { CountUp } from "@/components/fx/CountUp";
 import { api } from "@/lib/api";
+import { useViewers } from "@/lib/viewers";
 import type { ContactMessage, Section, SiteSettings } from "@/lib/types";
 
 interface Data {
@@ -57,6 +59,7 @@ const row: Variants = {
 export default function OverviewPage() {
   const [data, setData] = useState<Data | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const viewers = useViewers(false);
 
   useEffect(() => {
     Promise.all([
@@ -76,8 +79,8 @@ export default function OverviewPage() {
     ) : (
       <div className="grid gap-5">
         <Skeleton className="h-44" />
-        <div className="grid grid-cols-2 gap-5 xl:grid-cols-4">
-          {[0, 1, 2, 3].map((i) => (
+        <div className="grid grid-cols-2 gap-5 xl:grid-cols-5">
+          {[0, 1, 2, 3, 4].map((i) => (
             <Skeleton key={i} className="h-36" />
           ))}
         </div>
@@ -95,17 +98,17 @@ export default function OverviewPage() {
     {
       done: !!settings.avatarUrl,
       label: "Avatar photo",
-      href: "/admin/settings",
+      href: "/admin/profile",
     },
     {
       done: !!settings.resumeUrl,
       label: "Resume link",
-      href: "/admin/settings",
+      href: "/admin/profile",
     },
     {
       done: settings.socials.length > 0,
       label: "Social links",
-      href: "/admin/settings",
+      href: "/admin/profile",
     },
     {
       done: !!(settings.seo as { description?: string }).description,
@@ -141,7 +144,22 @@ export default function OverviewPage() {
         <Welcome settings={settings} checklist={checklist} />
       </motion.div>
 
-      <div className="grid grid-cols-2 gap-5 xl:col-span-12 xl:grid-cols-4">
+      <div className="grid grid-cols-2 gap-5 xl:col-span-12 xl:grid-cols-5">
+        <Stat
+          className="col-span-2 xl:col-span-1"
+          icon={Users}
+          label="Viewing now"
+          value={viewers}
+          live
+          note={
+            viewers === null
+              ? "Can't reach the live count"
+              : "People on your landing page"
+          }
+          href="/"
+          tone="var(--primary)"
+          pulse={!!viewers}
+        />
         <Stat
           icon={LayoutList}
           label="Sections"
@@ -541,20 +559,26 @@ function Stat({
   part,
   whole,
   pulse,
+  live,
+  className,
 }: {
   icon: LucideIcon;
   label: string;
-  value: number;
+  value: number | null;
   note: string;
   href: string;
   tone: string;
   part?: number;
   whole?: number;
   pulse?: boolean;
+  /** Changes while you watch, so it's shown as is instead of counting up. */
+  live?: boolean;
+  className?: string;
 }) {
   const fill = part !== undefined && whole ? part / whole : undefined;
   return (
     <motion.div
+      className={className}
       variants={rise}
       whileHover={{ y: -3 }}
       transition={{ type: "spring", stiffness: 400, damping: 25 }}
@@ -579,7 +603,11 @@ function Stat({
             </span>
           </div>
           <p className="relative mt-3 font-display text-4xl font-bold tabular-nums">
-            <CountUp value={value} />
+            {live || value === null ? (
+              (value ?? "–")
+            ) : (
+              <CountUp value={value} />
+            )}
           </p>
           <p className="relative mt-1 text-xs text-muted-foreground">{note}</p>
           {fill !== undefined && (

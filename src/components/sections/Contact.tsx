@@ -15,6 +15,11 @@ const TOPICS = ["Job opportunity", "Freelance project", "Collaboration", "Just s
 const inputCls =
   "w-full rounded-lg border bg-background px-3.5 py-2.5 text-sm outline-none transition-colors placeholder:text-muted-foreground/70 focus:border-primary";
 
+const topicCls = (on: boolean) =>
+  `rounded-full border px-3 py-1 text-sm transition-colors ${
+    on ? "border-primary bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-muted hover:text-foreground"
+  }`;
+
 /** "https://github.com/khanatik1176" → "khanatik1176". */
 const handleOf = (url: string) => {
   try {
@@ -46,7 +51,7 @@ export function Contact({ section, settings, index }: SectionProps) {
     <section id={section.slug} className="scroll-mt-20 py-24 md:py-32">
       <BigMarquee text="Let's work together" />
       <Reveal>
-        <div className="relative overflow-hidden rounded-[2rem] bg-[linear-gradient(135deg,var(--secondary),oklch(0.3_0.16_300)_60%,oklch(0.22_0.1_300))] p-6 text-white sm:p-10 lg:p-16">
+        <div className="relative overflow-hidden rounded-[2rem] bg-[linear-gradient(135deg,var(--secondary),oklch(0.3_calc(0.16*var(--panel-c))_var(--panel-h))_60%,oklch(0.22_calc(0.1*var(--panel-c))_var(--panel-h)))] p-6 text-white sm:p-10 lg:p-16">
           <div aria-hidden className="pointer-events-none absolute -right-32 -bottom-32 h-96 w-96 rounded-full bg-primary/30 blur-[100px]" />
           <div aria-hidden className="bg-dots pointer-events-none absolute inset-0 opacity-40 [mask-image:linear-gradient(to_bottom,black,transparent)]" />
           <div className="relative grid gap-12 lg:grid-cols-[1fr_1.1fr] lg:gap-16">
@@ -135,6 +140,8 @@ function Channels({ email, socials }: { email: string | null; socials: { platfor
 
 function MessageForm() {
   const [form, setForm] = useState({ name: "", email: "", subject: "", message: "" });
+  // True while the visitor is writing their own topic instead of picking a preset.
+  const [customTopic, setCustomTopic] = useState(false);
   const [status, setStatus] = useState<Status>("idle");
   const set = (k: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) =>
     setForm((f) => ({ ...f, [k]: e.target.value }));
@@ -145,7 +152,7 @@ function MessageForm() {
     const res = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/messages`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ ...form, subject: form.subject || undefined }),
+      body: JSON.stringify({ ...form, subject: form.subject.trim() || undefined }),
     }).catch(() => null);
     setStatus(res?.ok ? "sent" : "error");
   }
@@ -163,6 +170,7 @@ function MessageForm() {
             type="button"
             onClick={() => {
               setForm({ name: "", email: "", subject: "", message: "" });
+              setCustomTopic(false);
               setStatus("idle");
             }}
             className="mt-6 text-sm font-medium text-highlight hover:underline"
@@ -193,22 +201,45 @@ function MessageForm() {
         </legend>
         <div className="flex flex-wrap gap-2">
           {TOPICS.map((t) => {
-            const on = form.subject === t;
+            const on = !customTopic && form.subject === t;
             return (
               <button
                 key={t}
                 type="button"
                 aria-pressed={on}
-                onClick={() => setForm((f) => ({ ...f, subject: on ? "" : t }))}
-                className={`rounded-full border px-3 py-1 text-sm transition-colors ${
-                  on ? "border-primary bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-muted hover:text-foreground"
-                }`}
+                onClick={() => {
+                  setCustomTopic(false);
+                  setForm((f) => ({ ...f, subject: on ? "" : t }));
+                }}
+                className={topicCls(on)}
               >
                 {t}
               </button>
             );
           })}
+          <button
+            type="button"
+            aria-pressed={customTopic}
+            onClick={() => {
+              setCustomTopic(!customTopic);
+              setForm((f) => ({ ...f, subject: "" }));
+            }}
+            className={topicCls(customTopic)}
+          >
+            Other
+          </button>
         </div>
+        {customTopic && (
+          <input
+            autoFocus
+            maxLength={200}
+            value={form.subject}
+            onChange={set("subject")}
+            placeholder="Write your own topic"
+            aria-label="Custom topic"
+            className={`${inputCls} mt-1.5`}
+          />
+        )}
       </fieldset>
 
       <label className="grid gap-1.5 text-sm">

@@ -3,7 +3,9 @@
 @custom-variant dark (&:is(.dark *));
 
 /* Joker palette on a near-black purple stage: suit purple, acid-green hair, vest orange. Dark only. */
-:root {
+/* .theme-root restarts from these values, so a nested theme never inherits from the one around it. */
+:root,
+.theme-root {
   --background: oklch(0.135 0.03 300);
   --foreground: oklch(0.965 0.01 300);
   --card: oklch(0.185 0.045 300);
@@ -37,6 +39,14 @@
   --sidebar-border: oklch(0.31 0.06 300);
   --sidebar-ring: oklch(0.87 0.23 135);
   --highlight: oklch(0.87 0.23 135);
+  /* Hues and chroma scale behind the card and panel gradients, so a palette can recolor them (see lib/theme.ts). */
+  --stage-h: 300;
+  --stage-h2: 305;
+  --stage-c: 1;
+  --panel-h: 300;
+  --panel-c: 1;
+  --blend: oklch(0.7 0.2 330);
+  --leaf: oklch(0.75 0.2 140);
   --font-sans: var(--font-geist), system-ui, sans-serif;
   --font-display: var(--font-syne), var(--font-geist), sans-serif;
   --font-serif: var(--font-instrument), Georgia, serif;
@@ -142,7 +152,7 @@
 /* Purple-to-green text fill, the Joker signature. */
 @utility text-joker {
   /* background-image, not the shorthand: the shorthand would reset the text clip. */
-  background-image: linear-gradient(100deg, var(--chart-2) 0%, oklch(0.7 0.2 330) 40%, var(--primary) 100%);
+  background-image: linear-gradient(100deg, var(--chart-2) 0%, var(--blend) 40%, var(--primary) 100%);
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;

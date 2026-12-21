@@ -3,6 +3,8 @@
 import { ArrowDownRight, MapPin } from "lucide-react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { useEffect, useRef, useState } from "react";
+import { readImages } from "@/lib/images";
+import { BannerPicture } from "../fx/BannerPicture";
 import { JokerCard } from "../fx/JokerCard";
 import { LiveClock } from "../fx/LiveClock";
 import { Magnetic } from "../fx/Magnetic";
@@ -181,7 +183,7 @@ function Exploring({ items }: { items: string[] }) {
             animate={{ opacity: 1, y: 0, rotate: i % 2 ? 2 : -2 }}
             whileHover={{ rotate: 0, y: -5, transition: { type: "spring", stiffness: 400, damping: 15 } }}
             transition={{ type: "spring", stiffness: 160, damping: 14, delay: 1.3 + i * 0.1 }}
-            className="flex items-center gap-2 rounded-xl border border-chart-2/50 bg-[linear-gradient(160deg,oklch(0.26_0.1_305),oklch(0.19_0.05_300))] px-3.5 py-2 text-sm font-medium shadow-[0_8px_20px_-10px_var(--secondary)]"
+            className="flex items-center gap-2 rounded-xl border border-chart-2/50 bg-[linear-gradient(160deg,oklch(0.26_calc(0.1*var(--stage-c))_var(--stage-h2)),oklch(0.19_calc(0.05*var(--stage-c))_var(--stage-h)))] px-3.5 py-2 text-sm font-medium shadow-[0_8px_20px_-10px_var(--secondary)]"
           >
             <span className="text-xs text-primary">✦</span>
             {t}
@@ -195,7 +197,8 @@ function Exploring({ items }: { items: string[] }) {
 /**
  * Full-screen opening: drifting purple and green glows, a cursor spotlight,
  * the animated name and pitch beside the Joker card, then crossing tapes of
- * how I work and the kinds of things I build.
+ * how I work and the kinds of things I build. A picture chosen in the
+ * media library plays inside that card, or edge to edge in its place.
  */
 export function Hero({ section, settings, sections }: SectionProps) {
   const c = section.content as HeroContent;
@@ -206,6 +209,8 @@ export function Hero({ section, settings, sections }: SectionProps) {
   const about = sections.find((s) => s.type === "ABOUT")?.content as { interests?: string[]; traits?: string[] } | undefined;
   const interests = about?.interests ?? [];
   const traits = about?.traits ?? [];
+  const { banner } = readImages(settings.theme);
+  const wide = banner?.place === "banner";
 
   return (
     <section
@@ -235,7 +240,19 @@ export function Hero({ section, settings, sections }: SectionProps) {
         <div className="absolute inset-0 bg-[radial-gradient(500px_circle_at_var(--mx,50%)_var(--my,40%),color-mix(in_oklch,var(--primary)_10%,transparent),transparent_60%)]" />
       </div>
 
-      <div className="relative grid min-h-[100svh] items-center gap-14 pt-28 pb-24 lg:grid-cols-[1.3fr_0.7fr]">
+      {/* Above the text on phones; behind it, fading out to the left, on wide screens. */}
+      {wide && (
+        <motion.div
+          className="pointer-events-none absolute top-0 left-1/2 h-[62svh] w-screen -translate-x-1/2 overflow-hidden [mask-image:linear-gradient(to_bottom,black_40%,transparent_92%)] lg:right-[calc(50%-50vw)] lg:left-auto lg:h-[100svh] lg:w-[62vw] lg:translate-x-0 lg:[mask-composite:intersect] lg:[mask-image:linear-gradient(to_right,transparent,black_45%),linear-gradient(to_bottom,black_70%,transparent)]"
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          transition={{ duration: 1.2, ease: EASE }}
+        >
+          <BannerPicture banner={banner} alt={name} />
+        </motion.div>
+      )}
+
+      <div className={`relative grid min-h-[100svh] items-center gap-14 pb-24 lg:grid-cols-[1.3fr_0.7fr] lg:pt-28 ${wide ? "pt-[46svh]" : "pt-28"}`}>
         <div>
           <h1 className="font-display font-extrabold tracking-tight">
             {section.title && (
@@ -288,14 +305,14 @@ export function Hero({ section, settings, sections }: SectionProps) {
           {interests.length > 0 && <Exploring items={interests} />}
         </div>
 
-        <div className="flex flex-col items-center gap-12">
-          <motion.div
+        <div className={`flex flex-col items-center gap-12 ${wide ? "lg:self-end" : ""}`}>
+          {!wide && <motion.div
             initial={{ opacity: 0, rotate: 12, y: 60, scale: 0.9 }}
             animate={{ opacity: 1, rotate: 0, y: 0, scale: 1 }}
             transition={{ delay: 0.4, duration: 1.1, ease: EASE }}
           >
-            <JokerCard name={name} role={c.badge ?? settings.headline} avatarUrl={settings.avatarUrl} chips={c.cardChips ?? stack.slice(1, 5)} />
-          </motion.div>
+            <JokerCard name={name} role={c.badge ?? settings.headline} avatarUrl={settings.avatarUrl} picture={banner && <BannerPicture banner={banner} alt={name} />} chips={c.cardChips ?? stack.slice(1, 5)} />
+          </motion.div>}
           <StatusTicket availability={c.availability} openTo={c.openTo ?? []} location={settings.location} timeZone={c.timeZone} />
         </div>
 

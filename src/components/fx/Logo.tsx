@@ -27,8 +27,8 @@ export function LogoMark({ className = "h-9 w-9", animated = true }: { className
           <stop offset="1" stopColor="var(--primary)" />
         </linearGradient>
         <linearGradient id={`${id}f`} x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0" stopColor="oklch(0.26 0.1 305)" />
-          <stop offset="1" stopColor="oklch(0.17 0.05 300)" />
+          <stop offset="0" style={{ stopColor: "oklch(0.26 calc(0.1 * var(--stage-c)) var(--stage-h2))" }} />
+          <stop offset="1" style={{ stopColor: "oklch(0.17 calc(0.05 * var(--stage-c)) var(--stage-h))" }} />
         </linearGradient>
       </defs>
       <motion.g

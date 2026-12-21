@@ -5,7 +5,6 @@ import {
   Inbox,
   Mail,
   MailOpen,
-  Reply,
   Search,
   Trash2,
 } from "lucide-react";
@@ -13,8 +12,8 @@ import { useCallback, useEffect, useState } from "react";
 import { clsx } from "clsx";
 import { useFeedback } from "@/components/admin/feedback";
 import { notifyMessagesChanged, timeAgo } from "@/components/admin/meta";
+import { ReplyBox } from "@/components/admin/ReplyBox";
 import {
-  buttonClass,
   Card,
   EmptyState,
   ErrorText,
@@ -274,14 +273,7 @@ export default function MessagesPage() {
                 <p className="mt-6 max-w-2xl text-sm leading-relaxed whitespace-pre-line text-foreground/90">
                   {current.message}
                 </p>
-                <div className="mt-8">
-                  <a
-                    href={`mailto:${current.email}?subject=${encodeURIComponent(`Re: ${current.subject ?? "your message"}`)}`}
-                    className={buttonClass()}
-                  >
-                    <Reply /> Reply by email
-                  </a>
-                </div>
+                <ReplyBox key={current.id} message={current} />
               </article>
             </>
           ) : (

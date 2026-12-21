@@ -3,6 +3,7 @@
 import { Download, Menu, Search } from "lucide-react";
 import { motion, useMotionValueEvent, useScroll } from "motion/react";
 import { useEffect, useState } from "react";
+import { AdminAccess } from "./AdminAccess";
 import { openPalette } from "./CommandPalette";
 import { LogoMark } from "./Logo";
 
@@ -105,6 +106,7 @@ export function TopNav({ name, links, cv }: { name: string; links: NavLink[]; cv
           >
             Let&apos;s talk
           </a>
+          <AdminAccess />
         </div>
       </nav>
     </header>
